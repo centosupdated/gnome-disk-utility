@@ -1,56 +1,40 @@
-%define glib2_version                 2.31.0
-%define gtk3_version                  3.5.8
-%define udisks_version                2.1.0
-%define gnome_settings_daemon_version 3.7.3
-
 # Only enable if using patches that touches configure.ac,
 # Makefile.am or other build system related files
 #
 %define enable_autoreconf 0
 
-Summary: Disks
-Name: gnome-disk-utility
-Version: 3.8.2
-Release: 5%{?dist}
-License: GPLv2+
-Group: System Environment/Libraries
-URL: http://git.gnome.org/browse/gnome-disk-utility
-Source0: http://download.gnome.org/sources/gnome-disk-utility/3.8/%{name}-%{version}.tar.xz
-# https://bugzilla.gnome.org/show_bug.cgi?id=701457
-Patch0: gnome-disk-utility-3.8.2-format.patch
-Patch1: complete-l10n.patch
+Name:          gnome-disk-utility
+Version:       3.14.0
+Release:       2%{?dist}
+Summary:       Disks
 
-Patch2: 0001-Be-more-careful-with-XIDs.patch
-Patch3: 0002-Make-dialog-work-with-xid-again.patch
+Group:         Applications/System
+License:       GPLv2+
+URL:           https://git.gnome.org/browse/gnome-disk-utility
+Source0:       https://download.gnome.org/sources/%{name}/3.14/%{name}-%{version}.tar.xz
 
-BuildRequires: glib2-devel >= %{glib2_version}
-BuildRequires: gtk3-devel >= %{gtk3_version}
-BuildRequires: gnome-settings-daemon-devel >= %{gnome_settings_daemon_version}
-BuildRequires: gettext
+Patch0: desktop-file-encoding.patch
+
 BuildRequires: desktop-file-utils
-BuildRequires: libudisks2-devel >= %{udisks_version}
+BuildRequires: docbook-style-xsl
+BuildRequires: gettext
 BuildRequires: gnome-common
 BuildRequires: intltool
-BuildRequires: libsecret-devel
-BuildRequires: systemd-devel
 # for xsltproc
 BuildRequires: libxslt
-BuildRequires: docbook-style-xsl
-BuildRequires: libpwquality-devel
-BuildRequires: libcanberra-devel
-BuildRequires: libdvdread-devel
-BuildRequires: libnotify-devel
+BuildRequires: pkgconfig(dvdread)
+BuildRequires: pkgconfig(glib-2.0)
+BuildRequires: pkgconfig(gnome-settings-daemon)
+BuildRequires: pkgconfig(gtk+-3.0)
+BuildRequires: pkgconfig(libcanberra-gtk3)
+BuildRequires: pkgconfig(liblzma)
+BuildRequires: pkgconfig(libnotify)
+BuildRequires: pkgconfig(libsecret-1)
+BuildRequires: pkgconfig(libsystemd-login)
+BuildRequires: pkgconfig(pwquality)
+BuildRequires: pkgconfig(udisks2)
 
-Requires: gnome-icon-theme-symbolic
-Requires: udisks2
-
-Obsoletes: gnome-disk-utility-format
-Obsoletes: nautilus-gdu
-Obsoletes: gnome-disk-utility-libs
-Obsoletes: gnome-disk-utility-devel
-Obsoletes: gnome-disk-utility-ui-libs
-Obsoletes: gnome-disk-utility-ui-devel
-Obsoletes: gnome-disk-utility-nautilus
+Requires:      udisks2
 
 %if 0%{?enable_autoreconf}
 BuildRequires: autoconf
@@ -65,39 +49,37 @@ fstab/crypttab editing, ATA SMART and other features
 
 %prep
 %setup -q
-%patch0 -p1 -b .format
-%patch1 -p2 -b .complete-l10n
-%patch2 -p1 -b .xid
-%patch3 -p1 -b .format
+%patch0 -p1 -b .encoding
 
 %build
 %if 0%{?enable_autoreconf}
-autoreconf
+autoreconf --force --install
 %endif
 %configure
-make %{?_smp_mflags}
+make V=1 %{?_smp_mflags}
+
 
 %install
-make install DESTDIR=$RPM_BUILD_ROOT
-
-rm -f $RPM_BUILD_ROOT%{_libdir}/gnome-settings-daemon-3.0/*.la
-rm -f $RPM_BUILD_ROOT%{_libdir}/gnome-settings-daemon-3.0/*.a
-
-desktop-file-install --delete-original  \
-  --dir $RPM_BUILD_ROOT%{_datadir}/applications \
-  $RPM_BUILD_ROOT%{_datadir}/applications/gnome-disks.desktop \
-  $RPM_BUILD_ROOT%{_datadir}/applications/gnome-disk-image-mounter.desktop
-
+make DESTDIR=%{buildroot} INSTALL="install -p" install
 %find_lang %{name}
+
+rm -f %{buildroot}%{_libdir}/gnome-settings-daemon-3.0/*.la
+rm -f %{buildroot}%{_libdir}/gnome-settings-daemon-3.0/*.a
+
+
+%check
+desktop-file-validate %{buildroot}%{_datadir}/applications/*.desktop
+
 
 %post
 for d in hicolor HighContrast ; do
     touch --no-create %{_datadir}/icons/$d &>/dev/null || :
 done
-update-desktop-database %{_datadir}/applications &> /dev/null
+update-desktop-database %{_datadir}/applications &> /dev/null || :
+
 
 %postun
-update-desktop-database %{_datadir}/applications &> /dev/null
+update-desktop-database %{_datadir}/applications &> /dev/null || :
 if [ $1 -eq 0 ] ; then
     glib-compile-schemas %{_datadir}/glib-2.0/schemas &>/dev/null || :
     for d in hicolor HighContrast ; do
@@ -105,6 +87,7 @@ if [ $1 -eq 0 ] ; then
         gtk-update-icon-cache %{_datadir}/icons/$d &>/dev/null || :
     done
 fi
+
 
 %posttrans
 glib-compile-schemas %{_datadir}/glib-2.0/schemas &>/dev/null || :
@@ -114,26 +97,30 @@ done
 
 
 %files -f %{name}.lang
+%doc AUTHORS COPYING NEWS README
 %{_bindir}/gnome-disks
 %{_bindir}/gnome-disk-image-mounter
 %{_datadir}/applications/gnome-disks.desktop
 %{_datadir}/applications/gnome-disk-image-mounter.desktop
+%{_datadir}/applications/gnome-disk-image-writer.desktop
 %{_datadir}/glib-2.0/schemas/org.gnome.Disks.gschema.xml
 %{_datadir}/glib-2.0/schemas/org.gnome.settings-daemon.plugins.gdu-sd.gschema.xml
-
-%dir %{_datadir}/gnome-disk-utility
-%{_datadir}/gnome-disk-utility/*.ui
 %{_datadir}/icons/hicolor/*/apps/gnome-disks*
 %{_datadir}/icons/HighContrast/*/apps/gnome-disks.png
-
-%{_mandir}/man1/*
-
 %{_libdir}/gnome-settings-daemon-3.0/gdu-sd-plugin.gnome-settings-plugin
 %{_libdir}/gnome-settings-daemon-3.0/libgdu-sd.so
+%{_mandir}/man1/*
 
-%doc README AUTHORS NEWS COPYING
 
 %changelog
+* Fri May 22 2015 Matthias Clasen <mclasen@redhat.com> - 3.14.0-2
+- Remove deprecated keys from desktop files
+Related: #1174596
+
+* Mon Mar 23 2015 Richard Hughes <rhughes@redhat.com> - 3.14.0-1
+- Update to 3.14.0
+- Resolves: #1174596
+
 * Fri Jan 24 2014 Daniel Mach <dmach@redhat.com> - 3.8.2-5
 - Mass rebuild 2014-01-24
 
